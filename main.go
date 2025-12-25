@@ -27,28 +27,14 @@ func main() {
 		log.Fatal("target is required")
 	}
 
-	var config *tls.Config
+	var ln net.Listener
+	var err error
+
 	if *useTls {
-		certFile, keyFile := certPaths()
-		if _, err := os.Stat(certFile); os.IsNotExist(err) {
-			log.Println("Generating new TLS certificate")
-			if err := generateCert(certFile, keyFile); err != nil {
-				log.Fatalf("cert generation failed: %v", err)
-			}
-		}
-
-		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err != nil {
-			log.Fatalf("failed to load cert: %v", err)
-		}
-
-		config = &tls.Config{
-			Certificates: []tls.Certificate{cert},
-			MinVersion:   tls.VersionTLS12,
-		}
+		ln, err = tls.Listen("tcp", *listenAddr, getConf())
+	} else {
+		ln, err = net.Listen("tcp", *listenAddr)
 	}
-
-	ln, err := tls.Listen("tcp", *listenAddr, config)
 	if err != nil {
 		log.Fatalf("listen failed: %v", err)
 	}
@@ -78,6 +64,26 @@ func handleConn(client net.Conn, target string) {
 
 	go io.Copy(upstream, client)
 	io.Copy(client, upstream)
+}
+
+func getConf() *tls.Config {
+	certFile, keyFile := certPaths()
+	if _, err := os.Stat(certFile); os.IsNotExist(err) {
+		log.Println("Generating new TLS certificate")
+		if err := generateCert(certFile, keyFile); err != nil {
+			log.Fatalf("cert generation failed: %v", err)
+		}
+	}
+
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		log.Fatalf("failed to load cert: %v", err)
+	}
+
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}
 }
 
 func certPaths() (certFile, keyFile string) {
